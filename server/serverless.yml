@@ -1,0 +1,295 @@
+service: ai-draw-io-api
+frameworkVersion: '4'
+
+provider:
+  name: aws
+  runtime: nodejs22.x
+  region: ${opt:region, 'af-south-1'}
+  stage: ${opt:stage, 'local'}
+
+  environment:
+    STAGE: ${self:provider.stage}
+    DATABASE_URL: ${env:DATABASE_URL, ''}
+    JWT_SECRET: ${env:JWT_SECRET, 'dev-secret-change-in-production'}
+    JWT_EXPIRES_IN: ${env:JWT_EXPIRES_IN, '7d'}
+    S3_BUCKET_NAME: ${self:custom.s3ImagesBucket.${self:provider.stage}}
+    S3_ENDPOINT: ${self:custom.s3Endpoint.${self:provider.stage}, ''}
+    SECRETS_MANAGER_NAME: ${self:custom.secretsManagerName.${self:provider.stage}}
+    FRONTEND_URL: ${self:custom.frontendUrl.${self:provider.stage}}
+    FROM_EMAIL: ${env:FROM_EMAIL, 'noreply@ai-draw.io'}
+    SMTP_HOST: ${env:SMTP_HOST, 'localhost'}
+    SMTP_PORT: ${env:SMTP_PORT, '1025'}
+    GOOGLE_AI_API_KEY: ${env:GOOGLE_AI_API_KEY, ''}
+
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - s3:PutObject
+            - s3:GetObject
+            - s3:DeleteObject
+            - s3:ListBucket
+          Resource:
+            - !Sub 'arn:aws:s3:::${self:custom.s3ImagesBucket.${self:provider.stage}}'
+            - !Sub 'arn:aws:s3:::${self:custom.s3ImagesBucket.${self:provider.stage}}/*'
+        - Effect: Allow
+          Action:
+            - secretsmanager:GetSecretValue
+            - secretsmanager:DescribeSecret
+          Resource: '*'
+        - Effect: Allow
+          Action:
+            - ses:SendEmail
+            - ses:SendRawEmail
+          Resource: '*'
+
+custom:
+  secretsManagerName:
+    production: ai-draw-io/production/env
+    staging: ai-draw-io/staging/env
+    local: ai-draw-io/local/env
+
+  s3ImagesBucket:
+    production: ai-draw-io-uploads-production
+    staging: ai-draw-io-uploads-staging
+    local: ai-draw-io-uploads
+
+  s3Endpoint:
+    production: ''
+    staging: ''
+    local: 'http://localhost:4566'
+
+  frontendUrl:
+    production: https://ai-draw.io
+    staging: https://staging.ai-draw.io
+    local: http://localhost:5173
+
+  s3FrontendBucket:
+    production: ai-draw.io
+    staging: staging.ai-draw.io
+    local: ai-draw-io-frontend-local
+
+  domainName:
+    production: api.ai-draw.io
+    staging: api-staging.ai-draw.io
+    local: localhost
+
+  serverless-offline:
+    httpPort: 3000
+    host: 0.0.0.0
+    noPrependStageInUrl: true
+
+plugins:
+  - serverless-offline
+  - serverless-domain-manager
+
+functions:
+  # Auth
+  register:
+    handler: src/functions/register.handler
+    events:
+      - http:
+          path: /auth/register
+          method: POST
+          cors: true
+
+  login:
+    handler: src/functions/login.handler
+    events:
+      - http:
+          path: /auth/login
+          method: POST
+          cors: true
+
+  googleAuth:
+    handler: src/functions/googleAuth.handler
+    events:
+      - http:
+          path: /auth/google
+          method: POST
+          cors: true
+
+  getMe:
+    handler: src/functions/getMe.handler
+    events:
+      - http:
+          path: /auth/me
+          method: GET
+          cors: true
+
+  getPresignedUrl:
+    handler: src/functions/getPresignedUrl.handler
+    events:
+      - http:
+          path: /uploads/presigned-url
+          method: POST
+          cors: true
+
+  # Diagrams
+  listDiagrams:
+    handler: src/functions/diagrams/list.handler
+    events:
+      - http:
+          path: /diagrams
+          method: GET
+          cors: true
+
+  createDiagram:
+    handler: src/functions/diagrams/create.handler
+    events:
+      - http:
+          path: /diagrams
+          method: POST
+          cors: true
+
+  getDiagram:
+    handler: src/functions/diagrams/get.handler
+    events:
+      - http:
+          path: /diagrams/{id}
+          method: GET
+          cors: true
+
+  updateDiagram:
+    handler: src/functions/diagrams/update.handler
+    events:
+      - http:
+          path: /diagrams/{id}
+          method: PUT
+          cors: true
+
+  deleteDiagram:
+    handler: src/functions/diagrams/delete.handler
+    events:
+      - http:
+          path: /diagrams/{id}
+          method: DELETE
+          cors: true
+
+  # Prompt Profiles
+  listProfiles:
+    handler: src/functions/profiles/list.handler
+    events:
+      - http:
+          path: /profiles
+          method: GET
+          cors: true
+
+  createProfile:
+    handler: src/functions/profiles/create.handler
+    events:
+      - http:
+          path: /profiles
+          method: POST
+          cors: true
+
+  getProfile:
+    handler: src/functions/profiles/get.handler
+    events:
+      - http:
+          path: /profiles/{id}
+          method: GET
+          cors: true
+
+  updateProfile:
+    handler: src/functions/profiles/update.handler
+    events:
+      - http:
+          path: /profiles/{id}
+          method: PUT
+          cors: true
+
+  deleteProfile:
+    handler: src/functions/profiles/delete.handler
+    events:
+      - http:
+          path: /profiles/{id}
+          method: DELETE
+          cors: true
+
+  compilePrompt:
+    handler: src/functions/profiles/compile.handler
+    # Orchestration only: Gemini spatial analysis (~10s) + Gemini synthesis (~22s)
+    timeout: 40
+    events:
+      - http:
+          path: /profiles/{id}/compile
+          method: POST
+          cors: true
+
+  generateImage:
+    handler: src/functions/profiles/generate.handler
+    timeout: 60
+    events:
+      - http:
+          path: /profiles/{id}/generate
+          method: POST
+          cors: true
+
+  smartGenerateProfile:
+    handler: src/functions/profiles/smartGenerate.handler
+    # Gemini intent→fields (~5s) + Gemini prompt compile (~22s) + Imagen (~30s) = ~57s
+    timeout: 90
+    events:
+      - http:
+          path: /profiles/smart-generate
+          method: POST
+          cors: true
+
+  # Generation Jobs (Gallery)
+  listJobs:
+    handler: src/functions/jobs/list.handler
+    events:
+      - http:
+          path: /jobs
+          method: GET
+          cors: true
+
+  getJob:
+    handler: src/functions/jobs/get.handler
+    events:
+      - http:
+          path: /jobs/{id}
+          method: GET
+          cors: true
+
+resources:
+  Resources:
+    S3BucketUploads:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.s3ImagesBucket.${self:provider.stage}}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: false
+          BlockPublicPolicy: false
+          IgnorePublicAcls: false
+          RestrictPublicBuckets: false
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                - 'http://localhost:5173'
+                - 'https://ai-draw.io'
+                - 'https://staging.ai-draw.io'
+              AllowedMethods: [GET, PUT, POST, DELETE, HEAD]
+              AllowedHeaders: ['*']
+              ExposedHeaders: [ETag, x-amz-request-id]
+              MaxAge: 3000
+        VersioningConfiguration:
+          Status: Enabled
+        LifecycleConfiguration:
+          Rules:
+            - Id: DeleteOldVersions
+              Status: Enabled
+              NoncurrentVersionExpirationInDays: 30
+
+    S3BucketUploadsPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref S3BucketUploads
+        PolicyDocument:
+          Statement:
+            - Effect: Allow
+              Principal: '*'
+              Action: s3:GetObject
+              Resource: !Sub '${S3BucketUploads.Arn}/*'
