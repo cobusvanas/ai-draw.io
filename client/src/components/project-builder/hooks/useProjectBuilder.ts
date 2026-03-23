@@ -13,6 +13,7 @@ export interface BuilderState {
   fields: Partial<RenderTemplateFields>;
   wireframeUrl: string | null;
   depthMapUrl: string | null;
+  styleProfileId: string | null;
   saving: boolean;
   saveError: string | null;
   isDirty: boolean;
@@ -29,7 +30,8 @@ export interface BuilderState {
 }
 
 export type BuilderAction =
-  | { type: 'LOAD_PROFILE'; payload: { name: string; clientName: string; fields: Partial<RenderTemplateFields>; wireframeUrl: string | null; depthMapUrl: string | null } }
+  | { type: 'LOAD_PROFILE'; payload: { name: string; clientName: string; fields: Partial<RenderTemplateFields>; wireframeUrl: string | null; depthMapUrl: string | null; styleProfileId: string | null } }
+  | { type: 'SET_STYLE_PROFILE_ID'; payload: string | null }
   | { type: 'SET_NAME'; payload: string }
   | { type: 'SET_CLIENT_NAME'; payload: string }
   | { type: 'SET_FIELDS'; payload: Partial<RenderTemplateFields> }
@@ -54,6 +56,7 @@ const DEFAULT_STATE: BuilderState = {
   fields: { aspectRatio: '16:9' },
   wireframeUrl: null,
   depthMapUrl: null,
+  styleProfileId: null,
   saving: false,
   saveError: null,
   isDirty: false,
@@ -118,6 +121,8 @@ function builderReducer(state: BuilderState, action: BuilderAction): BuilderStat
       return { ...state, generateError: action.payload, generating: false };
     case 'SET_ACTIVE_SURFACE':
       return { ...state, activeSurface: action.payload };
+    case 'SET_STYLE_PROFILE_ID':
+      return { ...state, styleProfileId: action.payload };
     default:
       return state;
   }

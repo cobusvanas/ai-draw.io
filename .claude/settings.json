@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -r 'shopType is required' e:/Projects/ai-draw.io/server --include=*.js -l)",
+      "Bash(npm run:*)"
+    ]
+  }
+}

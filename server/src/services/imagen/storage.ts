@@ -54,7 +54,7 @@ export function buildImageKey(prefix = 'generated'): string {
  * `serverless.yml`), so these URLs are directly usable in `<img>` tags.
  */
 export function buildImageUrl(key: string): string {
-  const bucket = process.env.S3_BUCKET_NAME!;
+  const bucket = process.env.S3_GENERATED_BUCKET!;
   const region = process.env.AWS_REGION ?? 'af-south-1';
 
   if (process.env.STAGE === 'local') {
@@ -113,10 +113,10 @@ export async function uploadImageBuffer(
 ): Promise<StorageUploadResult> {
   const { prefix = 'generated', metadata = {} } = options;
 
-  const bucket = process.env.S3_BUCKET_NAME;
+  const bucket = process.env.S3_GENERATED_BUCKET;
   if (!bucket) {
     throw new Error(
-      'S3_BUCKET_NAME environment variable is not set. ' +
+      'S3_GENERATED_BUCKET environment variable is not set. ' +
       'Check server/.env (local) or serverless.yml (production).',
     );
   }

@@ -6,74 +6,67 @@ provider:
   runtime: nodejs22.x
   region: ${opt:region, 'af-south-1'}
   stage: ${opt:stage, 'local'}
+  profile: ${opt:profile, 'main'}
 
   environment:
     STAGE: ${self:provider.stage}
     DATABASE_URL: ${env:DATABASE_URL, ''}
     JWT_SECRET: ${env:JWT_SECRET, 'dev-secret-change-in-production'}
     JWT_EXPIRES_IN: ${env:JWT_EXPIRES_IN, '7d'}
-    S3_BUCKET_NAME: ${self:custom.s3ImagesBucket.${self:provider.stage}}
+    S3_UPLOADS_BUCKET: ${self:custom.s3UploadsBucket.${self:provider.stage}}
+    S3_GENERATED_BUCKET: ${self:custom.s3GeneratedBucket.${self:provider.stage}}
     S3_ENDPOINT: ${self:custom.s3Endpoint.${self:provider.stage}, ''}
     SECRETS_MANAGER_NAME: ${self:custom.secretsManagerName.${self:provider.stage}}
     FRONTEND_URL: ${self:custom.frontendUrl.${self:provider.stage}}
-    FROM_EMAIL: ${env:FROM_EMAIL, 'noreply@ai-draw.io'}
+    FROM_EMAIL: ${env:FROM_EMAIL, 'noreply@ai-draw.inthing.co.za'}
     SMTP_HOST: ${env:SMTP_HOST, 'localhost'}
     SMTP_PORT: ${env:SMTP_PORT, '1025'}
     GOOGLE_AI_API_KEY: ${env:GOOGLE_AI_API_KEY, ''}
 
   iam:
-    role:
-      statements:
-        - Effect: Allow
-          Action:
-            - s3:PutObject
-            - s3:GetObject
-            - s3:DeleteObject
-            - s3:ListBucket
-          Resource:
-            - !Sub 'arn:aws:s3:::${self:custom.s3ImagesBucket.${self:provider.stage}}'
-            - !Sub 'arn:aws:s3:::${self:custom.s3ImagesBucket.${self:provider.stage}}/*'
-        - Effect: Allow
-          Action:
-            - secretsmanager:GetSecretValue
-            - secretsmanager:DescribeSecret
-          Resource: '*'
-        - Effect: Allow
-          Action:
-            - ses:SendEmail
-            - ses:SendRawEmail
-          Resource: '*'
+    role: !GetAtt LambdaExecutionRole.Arn
 
 custom:
   secretsManagerName:
     production: ai-draw-io/production/env
-    staging: ai-draw-io/staging/env
     local: ai-draw-io/local/env
 
-  s3ImagesBucket:
+  s3UploadsBucket:
     production: ai-draw-io-uploads-production
-    staging: ai-draw-io-uploads-staging
     local: ai-draw-io-uploads
+
+  s3GeneratedBucket:
+    production: ai-draw-io-generated-production
+    local: ai-draw-io-generated
+
+  s3FrontendBucket:
+    production: ai-draw.inthing.co.za
+    local: ai-draw-io-frontend-local
 
   s3Endpoint:
     production: ''
-    staging: ''
     local: 'http://localhost:4566'
 
   frontendUrl:
-    production: https://ai-draw.io
-    staging: https://staging.ai-draw.io
+    production: https://ai-draw.inthing.co.za
     local: http://localhost:5173
 
-  s3FrontendBucket:
-    production: ai-draw.io
-    staging: staging.ai-draw.io
-    local: ai-draw-io-frontend-local
-
   domainName:
-    production: api.ai-draw.io
-    staging: api-staging.ai-draw.io
+    production: ai-draw-api.inthing.co.za
     local: localhost
+
+  customDomain:
+    domainName: ${self:custom.domainName.${self:provider.stage}}
+    certificateName: '*.inthing.co.za'
+    hostedZoneName: inthing.co.za
+    createRoute53Record: true
+    endpointType: regional
+    securityPolicy: tls_1_2
+    enabled: ${self:custom.domainEnabled.${self:provider.stage}, false}
+
+  domainEnabled:
+    production: true
+    local: false
 
   serverless-offline:
     httpPort: 3000
@@ -237,6 +230,82 @@ functions:
           method: POST
           cors: true
 
+  analyseMoodboard:
+    handler: src/functions/profiles/analyseMoodboard.handler
+    timeout: 40
+    events:
+      - http:
+          path: /profiles/{id}/analyse-moodboard
+          method: post
+          cors: true
+
+  linkStyleProfile:
+    handler: src/functions/profiles/linkStyleProfile.handler
+    events:
+      - http:
+          path: /profiles/{id}/style-profile
+          method: put
+          cors: true
+
+  # Style Profiles — standalone reusable visual style entities
+  listStyleProfiles:
+    handler: src/functions/styleProfiles/list.handler
+    events:
+      - http:
+          path: /style-profiles
+          method: get
+          cors: true
+
+  createStyleProfile:
+    handler: src/functions/styleProfiles/create.handler
+    events:
+      - http:
+          path: /style-profiles
+          method: post
+          cors: true
+
+  getStyleProfile:
+    handler: src/functions/styleProfiles/get.handler
+    events:
+      - http:
+          path: /style-profiles/{id}
+          method: get
+          cors: true
+
+  updateStyleProfile:
+    handler: src/functions/styleProfiles/update.handler
+    events:
+      - http:
+          path: /style-profiles/{id}
+          method: put
+          cors: true
+
+  deleteStyleProfile:
+    handler: src/functions/styleProfiles/delete.handler
+    events:
+      - http:
+          path: /style-profiles/{id}
+          method: delete
+          cors: true
+
+  analyseStyleProfile:
+    handler: src/functions/styleProfiles/analyse.handler
+    timeout: 40
+    events:
+      - http:
+          path: /style-profiles/{id}/analyse
+          method: post
+          cors: true
+
+  correctJob:
+    handler: src/functions/jobs/correct.handler
+    timeout: 60
+    events:
+      - http:
+          path: /jobs/{id}/correct
+          method: post
+          cors: true
+
   # Generation Jobs (Gallery)
   listJobs:
     handler: src/functions/jobs/list.handler
@@ -256,10 +325,12 @@ functions:
 
 resources:
   Resources:
+
+    # Wireframe / floorplan uploads from users
     S3BucketUploads:
       Type: AWS::S3::Bucket
       Properties:
-        BucketName: ${self:custom.s3ImagesBucket.${self:provider.stage}}
+        BucketName: ${self:custom.s3UploadsBucket.${self:provider.stage}}
         PublicAccessBlockConfiguration:
           BlockPublicAcls: false
           BlockPublicPolicy: false
@@ -269,20 +340,11 @@ resources:
           CorsRules:
             - AllowedOrigins:
                 - 'http://localhost:5173'
-                - 'https://ai-draw.io'
-                - 'https://staging.ai-draw.io'
+                - 'https://ai-draw.inthing.co.za'
               AllowedMethods: [GET, PUT, POST, DELETE, HEAD]
               AllowedHeaders: ['*']
               ExposedHeaders: [ETag, x-amz-request-id]
               MaxAge: 3000
-        VersioningConfiguration:
-          Status: Enabled
-        LifecycleConfiguration:
-          Rules:
-            - Id: DeleteOldVersions
-              Status: Enabled
-              NoncurrentVersionExpirationInDays: 30
-
     S3BucketUploadsPolicy:
       Type: AWS::S3::BucketPolicy
       Properties:
@@ -293,3 +355,109 @@ resources:
               Principal: '*'
               Action: s3:GetObject
               Resource: !Sub '${S3BucketUploads.Arn}/*'
+
+    # AI generated interior renders (Imagen output)
+    S3BucketGenerated:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.s3GeneratedBucket.${self:provider.stage}}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: false
+          BlockPublicPolicy: false
+          IgnorePublicAcls: false
+          RestrictPublicBuckets: false
+        CorsConfiguration:
+          CorsRules:
+            - AllowedOrigins:
+                - 'http://localhost:5173'
+                - 'https://ai-draw.inthing.co.za'
+              AllowedMethods: [GET, HEAD]
+              AllowedHeaders: ['*']
+              ExposedHeaders: [ETag]
+              MaxAge: 86400
+    S3BucketGeneratedPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref S3BucketGenerated
+        PolicyDocument:
+          Statement:
+            - Effect: Allow
+              Principal: '*'
+              Action: s3:GetObject
+              Resource: !Sub '${S3BucketGenerated.Arn}/*'
+
+    # Frontend static website
+    S3BucketFrontend:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: ${self:custom.s3FrontendBucket.${self:provider.stage}}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: false
+          BlockPublicPolicy: false
+          IgnorePublicAcls: false
+          RestrictPublicBuckets: false
+        WebsiteConfiguration:
+          IndexDocument: index.html
+          ErrorDocument: index.html
+
+    S3BucketFrontendPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref S3BucketFrontend
+        PolicyDocument:
+          Statement:
+            - Effect: Allow
+              Principal: '*'
+              Action: s3:GetObject
+              Resource: !Sub '${S3BucketFrontend.Arn}/*'
+
+    # Custom Lambda execution role with trust policy that includes the
+    # regional service principal required by AWS opt-in regions (af-south-1).
+    # Without the regional principal, Lambda cannot assume the role.
+    LambdaExecutionRole:
+      Type: AWS::IAM::Role
+      Properties:
+        RoleName: ${self:service}-${self:provider.stage}-lambda-exec
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service:
+                  - lambda.amazonaws.com
+                  - lambda.af-south-1.amazonaws.com
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+        Policies:
+          - PolicyName: ${self:service}-${self:provider.stage}-lambda-policy
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - s3:PutObject
+                    - s3:GetObject
+                    - s3:DeleteObject
+                    - s3:ListBucket
+                  Resource:
+                    - !Sub 'arn:aws:s3:::${self:custom.s3UploadsBucket.${self:provider.stage}}'
+                    - !Sub 'arn:aws:s3:::${self:custom.s3UploadsBucket.${self:provider.stage}}/*'
+                    - !Sub 'arn:aws:s3:::${self:custom.s3GeneratedBucket.${self:provider.stage}}'
+                    - !Sub 'arn:aws:s3:::${self:custom.s3GeneratedBucket.${self:provider.stage}}/*'
+                - Effect: Allow
+                  Action:
+                    - secretsmanager:GetSecretValue
+                    - secretsmanager:DescribeSecret
+                  Resource: '*'
+                - Effect: Allow
+                  Action:
+                    - ses:SendEmail
+                    - ses:SendRawEmail
+                  Resource: '*'
+                - Effect: Allow
+                  Action:
+                    - logs:CreateLogGroup
+                    - logs:CreateLogStream
+                    - logs:PutLogEvents
+                  Resource: 'arn:aws:logs:*:*:*'

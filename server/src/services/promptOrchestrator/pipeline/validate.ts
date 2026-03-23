@@ -33,19 +33,14 @@ export function validateInput(
 
   // ── Required fields ───────────────────────────────────────────────────────
 
-  if (!fields.shopType?.trim()) {
-    errors.push('`shopType` is required and cannot be empty');
-  }
-
   if (!fields.lightingPreset) {
     errors.push('`lightingPreset` is required');
   } else if (!VALID_LIGHTING_PRESETS.has(fields.lightingPreset)) {
     errors.push(`lightingPreset "${fields.lightingPreset}" is not a valid preset`);
   }
 
-  if (!fields.designStyle) {
-    errors.push('`designStyle` is required');
-  } else if (!VALID_DESIGN_STYLES.has(fields.designStyle)) {
+  // designStyle is optional — if provided, validate it
+  if (fields.designStyle && !VALID_DESIGN_STYLES.has(fields.designStyle)) {
     errors.push(`designStyle "${fields.designStyle}" is not a valid style`);
   }
 
@@ -71,12 +66,6 @@ export function validateInput(
     warnings.push(
       `negativePrompt (${fields.negativePrompt.length} chars) exceeds 800 — Imagen may truncate it`,
     );
-  }
-
-  // ── Shop type length ──────────────────────────────────────────────────────
-
-  if (fields.shopType && fields.shopType.length > 200) {
-    warnings.push('shopType is very long — consider keeping it under 200 characters for best results');
   }
 
   // ── Scene input ───────────────────────────────────────────────────────────

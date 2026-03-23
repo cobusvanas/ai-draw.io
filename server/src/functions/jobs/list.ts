@@ -1,5 +1,5 @@
 import type { APIGatewayProxyHandler } from 'aws-lambda';
-import { eq, desc } from 'drizzle-orm';
+import { and, eq, desc } from 'drizzle-orm';
 import { loadSecrets } from '../../utils/secretsManager';
 import { getDb } from '../../db';
 import { generationJobs, renderTemplates } from '../../db/schema';
@@ -16,7 +16,13 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     return err('Unauthorized', 401);
   }
 
+  const profileId = event.queryStringParameters?.profileId ?? null;
+
   const db = getDb();
+
+  const whereClause = profileId
+    ? and(eq(generationJobs.userId, authUser.userId), eq(generationJobs.profileId, profileId))
+    : eq(generationJobs.userId, authUser.userId);
 
   // Join profile name for display in gallery
   const rows = await db
@@ -33,7 +39,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     })
     .from(generationJobs)
     .leftJoin(renderTemplates, eq(generationJobs.profileId, renderTemplates.id))
-    .where(eq(generationJobs.userId, authUser.userId))
+    .where(whereClause)
     .orderBy(desc(generationJobs.createdAt));
 
   return ok(rows);

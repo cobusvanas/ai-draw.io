@@ -28,6 +28,29 @@ export type NewUser    = typeof users.$inferInsert;
 export type Diagram    = typeof diagrams.$inferSelect;
 export type NewDiagram = typeof diagrams.$inferInsert;
 
+// ─── Style Profiles ───────────────────────────────────────────────────────────
+// Standalone reusable visual style entities created from mood board analysis.
+// A style profile captures the design DNA from reference images and can be
+// linked to multiple render_templates for consistent style output.
+
+export const styleProfiles = pgTable('style_profiles', {
+  id:                 uuid('id').defaultRandom().primaryKey(),
+  userId:             uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name:               text('name').notNull().default('Untitled Style Profile'),
+  furnitureStyle:     text('furniture_style').notNull().default(''),
+  materialPalette:    text('material_palette').notNull().default(''),
+  colourRange:        text('colour_range').notNull().default(''),
+  spatialDensity:     text('spatial_density').notNull().default('moderate'),
+  seed:               integer('seed').notNull().default(0),
+  rawPromptFragment:  text('raw_prompt_fragment').notNull().default(''),
+  moodboardUrls:      jsonb('moodboard_urls').notNull().default('[]'),
+  createdAt:          timestamp('created_at').notNull().defaultNow(),
+  updatedAt:          timestamp('updated_at').notNull().defaultNow(),
+});
+
+export type StyleProfileRecord    = typeof styleProfiles.$inferSelect;
+export type NewStyleProfileRecord = typeof styleProfiles.$inferInsert;
+
 // ─── Interior Render Templates ────────────────────────────────────────────────
 // Replaces the old `prompt_profiles` / `profile_mode` enum system.
 // Each template is a fully-structured interior rendering specification:
@@ -39,6 +62,7 @@ export const generationStatusEnum = pgEnum('generation_status', [
   'generating',
   'completed',
   'failed',
+  'correction',
 ]);
 
 export const renderTemplates = pgTable('render_templates', {
@@ -56,11 +80,17 @@ export const renderTemplates = pgTable('render_templates', {
    * Wireframe / floorplan / depth map provide spatial context to Gemini
    * during prompt orchestration and serve as visual reference in the UI.
    */
-  wireframeUrl: text('wireframe_url'),
-  floorplanUrl: text('floorplan_url'),
-  depthMapUrl:  text('depth_map_url'),
-  createdAt:    timestamp('created_at').notNull().defaultNow(),
-  updatedAt:    timestamp('updated_at').notNull().defaultNow(),
+  wireframeUrl:   text('wireframe_url'),
+  floorplanUrl:   text('floorplan_url'),
+  depthMapUrl:    text('depth_map_url'),
+  /**
+   * Optional FK to a standalone style_profiles record.
+   * When set, the linked profile's raw_prompt_fragment and seed are injected
+   * into every render of this template, overriding any embedded styleProfile in fields.
+   */
+  styleProfileId: uuid('style_profile_id').references(() => styleProfiles.id, { onDelete: 'set null' }),
+  createdAt:      timestamp('created_at').notNull().defaultNow(),
+  updatedAt:      timestamp('updated_at').notNull().defaultNow(),
 });
 
 export const generationJobs = pgTable('generation_jobs', {
@@ -93,6 +123,11 @@ export const generationJobs = pgTable('generation_jobs', {
   materialMapping:   jsonb('material_mapping'),
   errorMessage:      text('error_message'),
   durationMs:        integer('duration_ms'),
+  /**
+   * For correction jobs: the id of the source render that was inpainted.
+   * NULL for original renders.
+   */
+  parentJobId:       uuid('parent_job_id'),
   createdAt:      timestamp('created_at').notNull().defaultNow(),
   updatedAt:      timestamp('updated_at').notNull().defaultNow(),
 });

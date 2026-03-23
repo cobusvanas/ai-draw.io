@@ -129,7 +129,7 @@ export function assembleRenderPlan(
   const aspectRatio = normalizeAspectRatio(fields.aspectRatio);
 
   // ── Design Style ───────────────────────────────────────────────────────────
-  const designStyle = fields.designStyle!;
+  const designStyle = fields.designStyle ?? null;
 
   // ── Render Controls ────────────────────────────────────────────────────────
   const renderControls: RenderPlan['renderControls'] = {};
@@ -142,7 +142,7 @@ export function assembleRenderPlan(
   // ── Assemble Plan ──────────────────────────────────────────────────────────
   const plan: RenderPlan = {
     version: '1.0',
-    spaceType: fields.shopType!,
+    ...(fields.shopType?.trim() ? { spaceType: fields.shopType.trim() } : {}),
     ...(fields.spaceDescription?.trim() ? { spaceDescription: fields.spaceDescription.trim() } : {}),
     spatialContext,
     materials,
@@ -161,12 +161,14 @@ export function assembleRenderPlan(
         'the same viewpoint as depicted.',
       aspectRatio,
     },
-    style: {
-      designStyle,
-      imagenDescription: STYLE_DESCRIPTIONS[designStyle],
-      ...(fields.colorScheme?.trim()              ? { colourScheme:          fields.colorScheme.trim()              } : {}),
-      ...(fields.architecturalReference?.trim()   ? { architecturalReference: fields.architecturalReference.trim() } : {}),
-    },
+    ...(designStyle ? {
+      style: {
+        designStyle,
+        imagenDescription: STYLE_DESCRIPTIONS[designStyle],
+        ...(fields.colorScheme?.trim()            ? { colourScheme:          fields.colorScheme.trim()            } : {}),
+        ...(fields.architecturalReference?.trim() ? { architecturalReference: fields.architecturalReference.trim() } : {}),
+      },
+    } : {}),
     renderControls,
     ...(fields.seed !== undefined ? { seed: fields.seed } : {}),
     ...(sceneInput ? { sceneOverrides: sceneInput } : {}),

@@ -1,23 +1,14 @@
 #!/bin/bash
 set -e
 
-STAGE=${1:-staging}
-if [[ "$STAGE" != "production" && "$STAGE" != "staging" ]]; then
-  echo "Usage: $0 [production|staging]"
-  exit 1
-fi
+export AWS_PROFILE=main
+export AWS_REGION=af-south-1
 
-if [ "$STAGE" = "production" ]; then
-  S3_BUCKET="ai-draw.io"
-  API_URL="https://api.ai-draw.io"
-  CLOUDFRONT_ORIGIN="ai-draw.io.s3"
-else
-  S3_BUCKET="staging.ai-draw.io"
-  API_URL="https://api-staging.ai-draw.io"
-  CLOUDFRONT_ORIGIN="staging.ai-draw.io.s3"
-fi
+S3_BUCKET="ai-draw.inthing.co.za"
+API_URL="https://ai-draw-api.inthing.co.za"
+CLOUDFRONT_DIST_ID="E17DM2QQUBUAFP"
 
-echo "Deploying frontend to $STAGE ($S3_BUCKET)..."
+echo "Deploying frontend to production ($S3_BUCKET)..."
 
 cd client
 
@@ -35,15 +26,9 @@ aws s3 cp dist/index.html "s3://$S3_BUCKET/index.html" \
   --cache-control "no-cache, no-store, must-revalidate" \
   --content-type "text/html"
 
-DIST_ID=$(aws cloudfront list-distributions \
-  --query "DistributionList.Items[?Origins.Items[0].DomainName | starts_with(@,'$CLOUDFRONT_ORIGIN')].Id" \
-  --output text)
-
-if [ -n "$DIST_ID" ]; then
-  aws cloudfront create-invalidation \
-    --distribution-id "$DIST_ID" \
-    --paths "/*"
-  echo "CloudFront cache invalidated for $DIST_ID"
-fi
+aws cloudfront create-invalidation \
+  --distribution-id "$CLOUDFRONT_DIST_ID" \
+  --paths "/*"
+echo "CloudFront cache invalidated ($CLOUDFRONT_DIST_ID)"
 
 echo "Frontend deployed to https://$S3_BUCKET"

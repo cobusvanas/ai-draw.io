@@ -123,8 +123,8 @@ export interface RenderPlanMaterials {
 export interface RenderPlan {
   /** Schema version for forward-compatibility. */
   version: '1.0';
-  /** Space type / shop category. */
-  spaceType: string;
+  /** Space type / shop category. Optional — omitted when not provided. */
+  spaceType?: string;
   /** Optional free-text space concept description. */
   spaceDescription?: string;
   /** Spatial context derived from layout analysis. */
@@ -149,7 +149,7 @@ export interface RenderPlan {
     /** Output aspect ratio, e.g. "16:9". */
     aspectRatio: string;
   };
-  style: {
+  style?: {
     /** Design style enum value. */
     designStyle: string;
     /** Imagen-optimised style description from token dictionary. */

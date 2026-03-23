@@ -219,8 +219,9 @@ export function assemblePrompt(
 ): AssembledPrompt {
   const segments: PromptSegment[] = [];
 
-  // ── 1. Space type (required, weight 10) ──────────────────────────────────────
-  const spaceParts: string[] = [fields.shopType!.trim()];
+  // ── 1. Space type (weight 10) ────────────────────────────────────────────────
+  const spaceLabel = fields.shopType?.trim() || 'interior space';
+  const spaceParts: string[] = [spaceLabel];
   if (fields.spaceDescription?.trim()) spaceParts.push(fields.spaceDescription.trim());
   push(segments, 'space', `Interior of a ${spaceParts.join(' — ')}`, W.SPACE);
 

@@ -109,9 +109,9 @@ export type AspectRatio         = '16:9' | '4:3' | '1:1' | '9:16';
 // ─── Main Fields Interface ─────────────────────────────────────────────────────
 
 export interface RenderTemplateFields {
-  // ── Space Identity (required) ───────────────────────────────────────────────
+  // ── Space Identity ──────────────────────────────────────────────────────────
   /** e.g. "women's fashion boutique", "specialty coffee shop", "jewellery store" */
-  shopType: string;
+  shopType?: string;
   /** Brief concept description — supports Gemini spatial context */
   spaceDescription?: string;
 
@@ -125,6 +125,9 @@ export interface RenderTemplateFields {
   /** Free text: accent materials, decorative props, accessories */
   decorativeMaterials?: string;
 
+  // ── Style Profile (mood board analysis result) ───────────────────────────────
+  styleProfile?: StyleProfile;
+
   // ── Lighting ─────────────────────────────────────────────────────────────────
   lightingPreset: LightingPreset;
   /** Optional lighting override notes e.g. "add neon sign behind counter" */
@@ -135,7 +138,7 @@ export interface RenderTemplateFields {
   aspectRatio?:  AspectRatio;
 
   // ── Design Style ─────────────────────────────────────────────────────────────
-  designStyle: DesignStyle;
+  designStyle?: DesignStyle;
   /** e.g. "warm earth tones with brass accents", "monochrome black and white" */
   colorScheme?: string;
   /** e.g. "Aesop store aesthetic", "Muji retail concept" */
@@ -156,6 +159,17 @@ export interface RenderTemplateFields {
 
   // ── Negative Prompt ──────────────────────────────────────────────────────────
   negativePrompt?: string;
+}
+
+// ─── Style Profile ─────────────────────────────────────────────────────────────
+
+export interface StyleProfile {
+  furniture_style: string;
+  material_palette: string;
+  colour_range: string;
+  spatial_density: 'sparse' | 'moderate' | 'layered';
+  seed: number;
+  raw_prompt_fragment: string;
 }
 
 // ─── Backward-compatibility alias ─────────────────────────────────────────────

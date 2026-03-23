@@ -54,6 +54,10 @@ export type LightingPreset =
   | 'warm_retail' | 'neutral_commercial' | 'luxury_spotlight'
   | 'natural_daylight' | 'evening_ambient' | 'gallery_white';
 
+export type CameraPreset =
+  | 'entrance_perspective' | 'corner_perspective' | 'counter_focus'
+  | 'wide_24mm_overview' | 'eye_level_35mm' | 'top_down_plan';
+
 
 export type DesignStyle =
   | 'minimalist' | 'industrial' | 'luxury_boutique' | 'scandinavian'
@@ -66,10 +70,21 @@ export type ReflectionIntensity = 'none' | 'subtle' | 'moderate' | 'strong';
 export type ShadowSoftness      = 'hard' | 'medium' | 'soft' | 'diffused';
 export type AspectRatio         = '16:9' | '4:3' | '1:1' | '9:16';
 
+// ─── Style Profile ─────────────────────────────────────────────────────────────
+
+export interface StyleProfile {
+  furniture_style: string;
+  material_palette: string;
+  colour_range: string;
+  spatial_density: 'sparse' | 'moderate' | 'layered';
+  seed: number;
+  raw_prompt_fragment: string;
+}
+
 // ─── Main Fields Interface ─────────────────────────────────────────────────────
 
 export interface RenderTemplateFields {
-  shopType: string;
+  shopType?: string;
   spaceDescription?: string;
 
   floorMaterial?:       FloorMaterial;
@@ -80,13 +95,16 @@ export interface RenderTemplateFields {
   featureWallMaterial?: FeatureWallMaterial;
   decorativeMaterials?: string;
 
+  // ── Style Profile (mood board analysis result) ─────────────────────────────
+  styleProfile?: StyleProfile;
+
   lightingPreset: LightingPreset;
   lightingNotes?: string;
 
-  // Camera angle is defined by the uploaded wireframe — no preset needed.
+  cameraPreset: CameraPreset;
   aspectRatio?:  AspectRatio;
 
-  designStyle: DesignStyle;
+  designStyle?: DesignStyle;
   colorScheme?: string;
   architecturalReference?: string;
 
@@ -103,22 +121,42 @@ export interface RenderTemplateFields {
 /** @deprecated Use RenderTemplateFields */
 export type ProfileFields = RenderTemplateFields;
 
+// ─── Standalone Style Profile ─────────────────────────────────────────────────
+// A reusable visual style entity created from mood board analysis.
+// Stored as its own DB record and linkable to multiple projects.
+
+export interface StyleProfileRecord {
+  id:                string;
+  userId:            string;
+  name:              string;
+  furnitureStyle:    string;
+  materialPalette:   string;
+  colourRange:       string;
+  spatialDensity:    'sparse' | 'moderate' | 'layered';
+  seed:              number;
+  rawPromptFragment: string;
+  moodboardUrls:     string[];
+  createdAt:         string;
+  updatedAt:         string;
+}
+
 /** @deprecated mode concept removed; kept for build compatibility */
 export type ProfileMode = 'basic' | 'advanced';
 
 // ─── API Types ─────────────────────────────────────────────────────────────────
 
 export interface InteriorRenderTemplate {
-  id:           string;
-  userId:       string;
-  name:         string;
-  description:  string | null;
-  fields:       RenderTemplateFields;
-  wireframeUrl: string | null;
-  floorplanUrl: string | null;
-  depthMapUrl:  string | null;
-  createdAt:    string;
-  updatedAt:    string;
+  id:             string;
+  userId:         string;
+  name:           string;
+  description:    string | null;
+  fields:         RenderTemplateFields;
+  wireframeUrl:   string | null;
+  floorplanUrl:   string | null;
+  depthMapUrl:    string | null;
+  styleProfileId: string | null;
+  createdAt:      string;
+  updatedAt:      string;
 }
 
 /** @deprecated Use InteriorRenderTemplate */
@@ -178,6 +216,22 @@ export interface GenerateResult {
   warnings:        string[];
   durationMs:      number | null;
   imagenDurationMs: number | null;
+}
+
+export interface GenerationJob {
+  id:             string;
+  userId:         string;
+  profileId:      string | null;
+  status:         'pending' | 'compiling' | 'generating' | 'completed' | 'failed' | 'correction';
+  compiledPrompt: string | null;
+  negativePrompt: string | null;
+  imageUrl:       string | null;
+  imageKey:       string | null;
+  seed:           number | null;
+  parentJobId:    string | null;
+  durationMs:     number | null;
+  createdAt:      string;
+  updatedAt:      string;
 }
 
 export interface SmartGenerateOptions {
@@ -255,3 +309,63 @@ export const profileService = {
       body: JSON.stringify(body),
     }),
 };
+
+export function analyseMoodboard(
+  profileId: string,
+  imageUrls: string[],
+): Promise<StyleProfile> {
+  return authedRequest<StyleProfile>(`/profiles/${profileId}/analyse-moodboard`, {
+    method: 'POST',
+    body: JSON.stringify({ imageUrls }),
+  });
+}
+
+// ─── Style Profile Service ────────────────────────────────────────────────────
+
+export const styleProfileService = {
+  list: () => authedRequest<StyleProfileRecord[]>('/style-profiles'),
+
+  create: (name: string) =>
+    authedRequest<StyleProfileRecord>('/style-profiles', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+
+  get: (id: string) => authedRequest<StyleProfileRecord>(`/style-profiles/${id}`),
+
+  update: (id: string, body: Partial<Omit<StyleProfileRecord, 'id' | 'userId' | 'createdAt' | 'updatedAt'>>) =>
+    authedRequest<StyleProfileRecord>(`/style-profiles/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  delete: (id: string) =>
+    authedRequest<{ message: string }>(`/style-profiles/${id}`, { method: 'DELETE' }),
+
+  analyse: (id: string, imageUrls: string[]) =>
+    authedRequest<StyleProfileRecord>(`/style-profiles/${id}/analyse`, {
+      method: 'POST',
+      body: JSON.stringify({ imageUrls }),
+    }),
+
+  linkToProject: (profileId: string, styleProfileId: string | null) =>
+    authedRequest<{ styleProfileId: string | null }>(`/profiles/${profileId}/style-profile`, {
+      method: 'PUT',
+      body: JSON.stringify({ styleProfileId }),
+    }),
+};
+
+export function correctJob(
+  jobId: string,
+  payload: {
+    mask_image: string;
+    instruction: string;
+    reference_image?: string;
+    strength: number;
+  },
+): Promise<GenerationJob> {
+  return authedRequest<GenerationJob>(`/jobs/${jobId}/correct`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

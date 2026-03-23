@@ -1,5 +1,6 @@
 import { useEffect, useCallback } from 'react';
 import { profileService, type InteriorRenderTemplate, type RenderTemplateFields } from '../../services/profileService';
+import { jobService } from '../../services/jobService';
 import { useProfile } from '../../hooks/useProfiles';
 import { useProjectBuilder } from './hooks/useProjectBuilder';
 import { useAutoSave } from './hooks/useAutoSave';
@@ -9,10 +10,10 @@ import { OutputPanel } from './layout/OutputPanel';
 import { SectionWrapper } from './shared/SectionWrapper';
 import { ProjectOverviewSection } from './sections/ProjectOverviewSection';
 import { LayoutUploadSection } from './sections/LayoutUploadSection';
-import { StyleSelectorSection } from './sections/StyleSelectorSection';
 import { LightingPresetSection } from './sections/LightingPresetSection';
 import { MaterialAssignmentSection } from './sections/MaterialAssignmentSection';
 import { RenderControlsSection } from './sections/RenderControlsSection';
+import { LinkedStyleProfileSection } from './sections/LinkedStyleProfileSection';
 
 interface ProjectBuilderPageProps {
   profileId: string | undefined;
@@ -40,6 +41,7 @@ export function ProjectBuilderPage({
         fields: p.fields ?? {},
         wireframeUrl: p.wireframeUrl ?? null,
         depthMapUrl: p.depthMapUrl ?? null,
+        styleProfileId: p.styleProfileId ?? null,
       },
     });
   }, [profile, dispatch]);
@@ -70,13 +72,38 @@ export function ProjectBuilderPage({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId, state.name, state.clientName, state.fields, state.wireframeUrl, state.depthMapUrl]);
 
+  // Load most recent completed render when opening an existing project
+  useEffect(() => {
+    if (!profileId) return;
+    jobService.listByProfile(profileId).then((jobs) => {
+      const last = jobs.find((j) => j.status === 'completed' && j.imageUrl);
+      if (last) {
+        dispatch({
+          type: 'SET_GENERATE_RESULT',
+          payload: {
+            jobId:           last.id,
+            status:          last.status,
+            imageUrl:        last.imageUrl,
+            compiledPrompt:  last.compiledPrompt,
+            assembledPrompt: null,
+            aiEnhanced:      false,
+            seed:            null,
+            warnings:        [],
+            durationMs:      last.durationMs,
+            imagenDurationMs: null,
+          },
+        });
+      }
+    }).catch(() => { /* non-critical — silently ignore */ });
+  // Only run once when the profileId is first known
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileId]);
+
   const { lastSaved } = useAutoSave(profileId, state, handleSave);
 
   const canGenerate = !!(
     state.wireframeUrl &&
-    state.fields.shopType?.trim() &&
     state.fields.lightingPreset &&
-    state.fields.designStyle &&
     profileId
   );
 
@@ -122,10 +149,8 @@ export function ProjectBuilderPage({
       <ProjectOverviewSection
         name={state.name}
         clientName={state.clientName}
-        fields={state.fields}
         onNameChange={(v) => dispatch({ type: 'SET_NAME', payload: v })}
         onClientNameChange={(v) => dispatch({ type: 'SET_CLIENT_NAME', payload: v })}
-        onFieldChange={handleFieldChange}
       />
 
       {/* 2. Layout Upload — required */}
@@ -144,12 +169,23 @@ export function ProjectBuilderPage({
         />
       </SectionWrapper>
 
-      {/* 3. Style */}
-      <SectionWrapper label="Design Style" badge="required">
-        <StyleSelectorSection fields={state.fields} onChange={handleFieldChange} />
+      {/* 2.5 Style Profile — link a reusable visual style profile */}
+      <SectionWrapper
+        label="Style Profile"
+        collapsible
+        defaultOpen={!!state.styleProfileId}
+        badge={state.styleProfileId ? 'linked' : undefined}
+      >
+        <LinkedStyleProfileSection
+          projectId={profileId}
+          linkedProfileId={state.styleProfileId}
+          onLinkedProfileChange={(id) =>
+            dispatch({ type: 'SET_STYLE_PROFILE_ID', payload: id })
+          }
+        />
       </SectionWrapper>
 
-      {/* 4. Lighting */}
+      {/* 3. Lighting */}
       <SectionWrapper label="Lighting Preset" badge="required">
         <LightingPresetSection fields={state.fields} onChange={handleFieldChange} />
       </SectionWrapper>

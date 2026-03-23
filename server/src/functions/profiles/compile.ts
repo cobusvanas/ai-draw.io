@@ -52,9 +52,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (!template.wireframeUrl) return err('A wireframe image is required before compiling a render prompt', 422);
 
   const fields = template.fields as RenderTemplateFields;
-  if (!fields?.shopType?.trim()) return err('Template is missing required field: shopType');
-  if (!fields?.lightingPreset)   return err('Template is missing required field: lightingPreset');
-  if (!fields?.designStyle)      return err('Template is missing required field: designStyle');
+  if (!fields?.lightingPreset) return err('Template is missing required field: lightingPreset');
 
   try {
     const orchestration = await orchestratePrompt({

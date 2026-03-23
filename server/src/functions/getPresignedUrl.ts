@@ -41,7 +41,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   const key = `${folder}/${uuidv4()}-${Date.now()}.${ext}`;
 
   const command = new PutObjectCommand({
-    Bucket: process.env.S3_BUCKET_NAME!,
+    Bucket: process.env.S3_UPLOADS_BUCKET!,
     Key: key,
     ContentType: fileType,
   });
@@ -50,8 +50,8 @@ export const handler: APIGatewayProxyHandler = async (event) => {
 
   const publicUrl =
     process.env.STAGE === 'local'
-      ? `http://localhost:4566/${process.env.S3_BUCKET_NAME}/${key}`
-      : `https://${process.env.S3_BUCKET_NAME}.s3.${process.env.AWS_REGION || 'af-south-1'}.amazonaws.com/${key}`;
+      ? `http://localhost:4566/${process.env.S3_UPLOADS_BUCKET}/${key}`
+      : `https://${process.env.S3_UPLOADS_BUCKET}.s3.${process.env.AWS_REGION || 'af-south-1'}.amazonaws.com/${key}`;
 
   return ok({ presignedUrl, key, publicUrl });
 };

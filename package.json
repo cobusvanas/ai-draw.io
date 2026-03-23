@@ -12,6 +12,9 @@
     "docker:logs": "cd server && docker compose logs -f",
     "build": "npm run build --workspaces",
     "deploy": "bash scripts/deploy-all.sh",
+    "deploy:backend": "bash scripts/deploy-backend.sh",
+    "deploy:frontend": "bash scripts/deploy-frontend.sh",
+    "secrets:update": "bash scripts/update-secrets.sh",
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present"
   },

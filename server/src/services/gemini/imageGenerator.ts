@@ -238,6 +238,129 @@ export async function generateImageWithGemini(
   }
 }
 
+// ─── Image Edit Function (Inpainting) ────────────────────────────────────────
+
+export interface GeminiImageEditOptions {
+  seed?: number;
+  strength?: number;
+  editMode?: string;
+  timeoutMs?: number;
+  metadata?: Record<string, string>;
+}
+
+export interface GeminiImageEditResult {
+  imageBase64: string;
+  mimeType: string;
+}
+
+/**
+ * Edit an existing image using Gemini 2.5 Flash image generation.
+ *
+ * Sends the base image and a feathered mask alongside an instruction prompt.
+ * Gemini uses the mask as a visual guide for which area to replace.
+ *
+ * @param baseImageUrl  Public URL of the source render to edit.
+ * @param maskBase64    Base64 PNG of the brush mask (feathered server-side).
+ * @param prompt        Instruction prompt describing the desired replacement.
+ * @param options       Optional seed, strength, editMode, timeout.
+ *
+ * @throws `GeminiImageContentFilterError` — prompt blocked by safety policy
+ * @throws `GeminiImageTimeoutError`        — request exceeded `timeoutMs`
+ * @throws `GeminiImageError`               — generic API failure
+ */
+export async function editImageWithGemini(
+  baseImageUrl: string,
+  maskBase64: string,
+  prompt: string,
+  options: GeminiImageEditOptions = {},
+): Promise<GeminiImageEditResult> {
+  const { timeoutMs = DEFAULT_TIMEOUT, metadata = {} } = options;
+
+  const client = getClient();
+
+  // ── Fetch the base image ─────────────────────────────────────────────────────
+  let baseImage: { base64: string; mimeType: string };
+  try {
+    baseImage = await fetchImageAsBase64(baseImageUrl);
+  } catch (e) {
+    throw new GeminiImageError(
+      `Failed to fetch base image for editing: ${e instanceof Error ? e.message : String(e)}`,
+      'FETCH_ERROR',
+    );
+  }
+
+  // ── Build content parts: instruction + base image + mask ─────────────────────
+  const editInstruction = options.editMode
+    ? `[${options.editMode}] ${prompt}`
+    : prompt;
+
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
+    { text: editInstruction },
+    { inlineData: { mimeType: baseImage.mimeType, data: baseImage.base64 } },
+    { inlineData: { mimeType: 'image/png',         data: maskBase64 } },
+  ];
+
+  // ── Call Gemini image generation ─────────────────────────────────────────────
+  const t0 = Date.now();
+
+  const requestPromise = client.models.generateContent({
+    model: GEMINI_IMAGE_MODEL,
+    contents: [{ parts }],
+    config: {
+      responseModalities: ['IMAGE'],
+    },
+  });
+
+  let timeoutHandle: ReturnType<typeof setTimeout>;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(
+      () => reject(new GeminiImageTimeoutError(timeoutMs)),
+      timeoutMs,
+    );
+  });
+
+  try {
+    const response = await Promise.race([requestPromise, timeoutPromise]);
+    const _durationMs = Date.now() - t0;
+
+    const candidates = response.candidates ?? [];
+    if (candidates.length === 0) {
+      throw new GeminiImageContentFilterError();
+    }
+
+    const responseParts = candidates[0]?.content?.parts ?? [];
+    let imageBytes: string | null = null;
+
+    for (const part of responseParts) {
+      if (part.inlineData?.data) {
+        imageBytes = part.inlineData.data;
+        break;
+      }
+    }
+
+    if (!imageBytes) {
+      const finishReason = candidates[0]?.finishReason;
+      if (finishReason === 'SAFETY' || finishReason === 'RECITATION') {
+        throw new GeminiImageContentFilterError();
+      }
+      throw new GeminiImageError('Gemini returned no image data in the edit response', 'EMPTY_RESPONSE');
+    }
+
+    void metadata; // metadata is stored on the job record by the caller, not S3 object tags here
+
+    return { imageBase64: imageBytes, mimeType: 'image/png' };
+  } catch (error) {
+    if (error instanceof GeminiImageError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    if (/safety|content.?polic|blocked|inappropriate/i.test(message)) {
+      throw new GeminiImageContentFilterError();
+    }
+    throw new GeminiImageError(message, 'API_ERROR');
+  } finally {
+    clearTimeout(timeoutHandle!);
+  }
+}
+
 // ─── Internal Reset (test helper) ────────────────────────────────────────────
 
 /** @internal Only call in tests to reset the singleton between suites. */

@@ -32,10 +32,6 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     depthMapUrl?: string;
   };
 
-  if (!fields.shopType?.trim()) return err('fields.shopType is required');
-  if (!fields.lightingPreset)   return err('fields.lightingPreset is required');
-  if (!fields.designStyle)      return err('fields.designStyle is required');
-
   const db = getDb();
   const [template] = await db
     .insert(renderTemplates)

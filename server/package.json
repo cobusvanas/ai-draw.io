@@ -16,12 +16,13 @@
     "@aws-sdk/client-secrets-manager": "^3.726.0",
     "@aws-sdk/s3-request-presigner": "^3.726.0",
     "@google/genai": "^1.43.0",
+    "@neondatabase/serverless": "^1.0.2",
     "bcryptjs": "^2.4.3",
     "drizzle-orm": "^0.36.4",
     "google-auth-library": "^9.15.0",
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^6.9.16",
-    "postgres": "^3.4.5",
+    "sharp": "^0.34.5",
     "uuid": "^11.0.3"
   },
   "devDependencies": {
@@ -30,13 +31,16 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.10.2",
     "@types/nodemailer": "^6.4.17",
+    "@types/sharp": "^0.31.1",
     "@types/uuid": "^10.0.0",
+    "@types/ws": "^8.18.1",
     "dotenv": "^16.4.7",
     "drizzle-kit": "^0.28.1",
     "serverless": "^4.4.13",
     "serverless-domain-manager": "^7.3.9",
     "serverless-offline": "^14.4.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "ws": "^8.19.0"
   }
 }

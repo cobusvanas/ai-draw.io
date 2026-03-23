@@ -153,9 +153,10 @@ function buildDeterministicPrompt(plan: RenderPlan): string {
   const parts: string[] = [];
 
   // Space
+  const spaceBase = plan.spaceType || 'interior space';
   const spaceDesc = plan.spaceDescription
-    ? `${plan.spaceType} — ${plan.spaceDescription}`
-    : plan.spaceType;
+    ? `${spaceBase} — ${plan.spaceDescription}`
+    : spaceBase;
   parts.push(`Interior of a ${spaceDesc}`);
 
   // Spatial context (if wireframe-derived)
@@ -164,10 +165,12 @@ function buildDeterministicPrompt(plan: RenderPlan): string {
   }
 
   // Style
-  parts.push(plan.style.imagenDescription);
-  if (plan.style.colourScheme) parts.push(`colour scheme: ${plan.style.colourScheme}`);
-  if (plan.style.architecturalReference) {
-    parts.push(`referencing the aesthetic of ${plan.style.architecturalReference}`);
+  if (plan.style) {
+    parts.push(plan.style.imagenDescription);
+    if (plan.style.colourScheme) parts.push(`colour scheme: ${plan.style.colourScheme}`);
+    if (plan.style.architecturalReference) {
+      parts.push(`referencing the aesthetic of ${plan.style.architecturalReference}`);
+    }
   }
 
   // Materials

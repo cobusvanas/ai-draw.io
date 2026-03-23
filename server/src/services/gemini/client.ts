@@ -250,6 +250,81 @@ export async function callGeminiWithImage(
   }
 }
 
+// ─── Multimodal Call (multiple images + text) ────────────────────────────────
+
+export interface GeminiMultiImageCallOptions extends GeminiRawCallOptions {
+  /** MIME type to apply to all images. @default 'image/jpeg' */
+  imageMimeType?: string;
+}
+
+/**
+ * Low-level multimodal Gemini call that accepts multiple base64-encoded images
+ * alongside a text prompt. Used for mood board analysis where several reference
+ * images are sent in a single request.
+ *
+ * @param base64Images Array of base64-encoded image data strings (no data-URL prefix).
+ * @param userText     Text prompt accompanying the images.
+ * @param options      Same options as `callGemini` plus optional imageMimeType.
+ */
+export async function callGeminiWithImages(
+  base64Images: string[],
+  userText: string,
+  options: GeminiMultiImageCallOptions = {},
+): Promise<string> {
+  const {
+    model         = DEFAULT_MODEL,
+    timeoutMs     = DEFAULT_TIMEOUT,
+    systemInstruction,
+    temperature   = DEFAULT_TEMP,
+    imageMimeType = 'image/jpeg',
+  } = options;
+
+  const client = getClient();
+
+  const imageParts = base64Images.map((data) => ({
+    inlineData: { mimeType: imageMimeType, data },
+  }));
+
+  const requestPromise = client.models.generateContent({
+    model,
+    contents: [
+      {
+        parts: [
+          { text: userText },
+          ...imageParts,
+        ],
+      },
+    ],
+    config: {
+      ...(systemInstruction !== undefined ? { systemInstruction } : {}),
+      temperature,
+    },
+  });
+
+  let timeoutHandle: ReturnType<typeof setTimeout>;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutHandle = setTimeout(
+      () => reject(new GeminiTimeoutError(timeoutMs)),
+      timeoutMs,
+    );
+  });
+
+  try {
+    const response = await Promise.race([requestPromise, timeoutPromise]);
+    const text = response.text?.trim();
+    if (!text) throw new GeminiEmptyResponseError();
+    return text;
+  } catch (error) {
+    if (error instanceof GeminiError) throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    const statusMatch = message.match(/\[(\d{3})/);
+    const status = statusMatch ? parseInt(statusMatch[1], 10) : undefined;
+    throw new GeminiApiError(message, status);
+  } finally {
+    clearTimeout(timeoutHandle!);
+  }
+}
+
 // ─── Internal Reset (test helper) ────────────────────────────────────────────
 
 /** @internal Only call in tests to reset the singleton between suites. */

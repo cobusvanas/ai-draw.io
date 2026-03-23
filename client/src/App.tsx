@@ -6,6 +6,8 @@ import { AppShell } from './components/layout/AppShell';
 import { ProfilesListPage } from './pages/ProfilesListPage';
 import { ProfileBuilderPage } from './pages/ProfileBuilderPage';
 import { GalleryPage } from './pages/GalleryPage';
+import { StyleProfilesListPage } from './pages/StyleProfilesListPage';
+import { StyleProfileEditorPage } from './pages/StyleProfileEditorPage';
 
 export default function App() {
   return (
@@ -26,6 +28,9 @@ export default function App() {
             <Route path="profiles/new" element={<ProfileBuilderPage />} />
             <Route path="profiles/:id" element={<ProfileBuilderPage />} />
             <Route path="gallery" element={<GalleryPage />} />
+            <Route path="style-profiles" element={<StyleProfilesListPage />} />
+            <Route path="style-profiles/new" element={<StyleProfileEditorPage />} />
+            <Route path="style-profiles/:id" element={<StyleProfileEditorPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>

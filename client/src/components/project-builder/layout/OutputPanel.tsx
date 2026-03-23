@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
-import { profileService, type GenerateResult, type CompileResult } from '../../../services/profileService';
+import { useEffect, useState } from 'react';
+import { profileService, type GenerateResult, type CompileResult, type GenerationJob } from '../../../services/profileService';
 import { RenderOutput } from '../output/RenderOutput';
+import { CorrectionPanel } from '../output/CorrectionPanel';
 import { RenderPlanInspector } from '../output/RenderPlanInspector';
 import { OutputActions } from '../output/OutputActions';
 import { PromptPreviewPanel } from '../output/PromptPreviewPanel';
@@ -126,6 +127,21 @@ export function OutputPanel({
     await handlePreview();
   };
 
+  const [correctionOpen, setCorrectionOpen] = useState(false);
+  const [correctedJob, setCorrectedJob] = useState<GenerationJob | null>(null);
+
+  const handleCorrectionComplete = (newJob: GenerationJob) => {
+    setCorrectedJob(newJob);
+    setCorrectionOpen(false);
+  };
+
+  // Derive the effective result: use corrected job's imageUrl if available
+  const effectiveResult: GenerateResult | null = generateResult
+    ? correctedJob
+      ? { ...generateResult, imageUrl: correctedJob.imageUrl, jobId: correctedJob.id }
+      : generateResult
+    : null;
+
   const isContentFilter = generateError?.toLowerCase().includes('content policy');
   const hasSeed = generateResult?.seed != null;
 
@@ -159,7 +175,7 @@ export function OutputPanel({
             <svg className="w-4 h-4 shrink-0 mt-px" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
             </svg>
-            Upload a wireframe, then select shop type, style and lighting to generate
+            Upload a wireframe and select a lighting preset to generate
           </div>
         )}
 
@@ -220,14 +236,41 @@ export function OutputPanel({
         )}
 
         {/* ── Phase 3: Result ── */}
-        {generateResult && !generating && (
+        {effectiveResult && !generating && (
           <div className="space-y-4">
-            <RenderOutput result={generateResult} />
+            <RenderOutput result={effectiveResult} />
+
+            {/* Correct element button + CorrectionPanel */}
+            {effectiveResult.imageUrl && profileId && (
+              <>
+                {!correctionOpen && (
+                  <button
+                    type="button"
+                    onClick={() => setCorrectionOpen(true)}
+                    className="w-full px-3 py-2 bg-gray-800 border border-gray-700 text-gray-400 text-xs font-medium rounded-lg hover:border-indigo-600 hover:text-indigo-300 transition-colors flex items-center justify-center gap-1.5"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                    </svg>
+                    Correct element
+                  </button>
+                )}
+                {correctionOpen && (
+                  <CorrectionPanel
+                    jobId={correctedJob?.id ?? effectiveResult.jobId}
+                    imageUrl={effectiveResult.imageUrl}
+                    profileId={profileId}
+                    onCorrectionComplete={handleCorrectionComplete}
+                    onClose={() => setCorrectionOpen(false)}
+                  />
+                )}
+              </>
+            )}
 
             <RenderPlanInspector
-              compiledPrompt={generateResult.compiledPrompt}
-              assembledPrompt={generateResult.assembledPrompt}
-              renderPlan={(generateResult as unknown as Record<string, unknown>).renderPlan as Record<string, unknown> | undefined}
+              compiledPrompt={effectiveResult.compiledPrompt}
+              assembledPrompt={effectiveResult.assembledPrompt}
+              renderPlan={(effectiveResult as unknown as Record<string, unknown>).renderPlan as Record<string, unknown> | undefined}
             />
 
             <OutputActions
@@ -235,7 +278,7 @@ export function OutputPanel({
               onDuplicate={onDuplicate}
               generating={generating || previewing}
               hasSeed={hasSeed}
-              seedValue={generateResult.seed}
+              seedValue={effectiveResult.seed}
             />
           </div>
         )}

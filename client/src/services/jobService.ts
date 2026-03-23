@@ -40,5 +40,6 @@ export interface GenerationJobDetail extends GenerationJob {
 
 export const jobService = {
   list: () => authedRequest<GenerationJob[]>('/jobs'),
+  listByProfile: (profileId: string) => authedRequest<GenerationJob[]>(`/jobs?profileId=${profileId}`),
   get: (id: string) => authedRequest<GenerationJobDetail>(`/jobs/${id}`),
 };

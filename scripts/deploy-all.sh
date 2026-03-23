@@ -1,17 +1,15 @@
 #!/bin/bash
 set -e
 
-STAGE=${1:-staging}
+echo "=== Full deployment to production ==="
 
-echo "=== Full deployment to $STAGE ==="
-
-bash scripts/deploy-backend.sh "$STAGE"
+bash scripts/deploy-backend.sh
 
 echo "Waiting for API Gateway to propagate..."
 sleep 10
 
-bash scripts/deploy-frontend.sh "$STAGE"
+bash scripts/deploy-frontend.sh
 
 echo "=== Deployment complete ==="
-echo "API:      https://api${STAGE:+"-$STAGE"}.ai-draw.io"
-echo "Frontend: https://$STAGE.ai-draw.io"
+echo "API:      https://ai-draw-api.inthing.co.za"
+echo "Frontend: https://ai-draw.inthing.co.za"

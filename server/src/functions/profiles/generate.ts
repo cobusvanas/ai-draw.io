@@ -1,8 +1,8 @@
 import type { APIGatewayProxyHandler } from 'aws-lambda';
-import { and, eq } from 'drizzle-orm';
+import { and, count, eq, gte, ne } from 'drizzle-orm';
 import { loadSecrets } from '../../utils/secretsManager';
 import { getDb } from '../../db';
-import { renderTemplates, generationJobs } from '../../db/schema';
+import { renderTemplates, generationJobs, styleProfiles } from '../../db/schema';
 import { getAuthUser } from '../../middleware/auth';
 import { ok, err } from '../../utils/response';
 import { orchestratePrompt } from '../../services/promptOrchestrator';
@@ -66,14 +66,44 @@ export const handler: APIGatewayProxyHandler = async (event) => {
   if (!template.wireframeUrl) return err('A wireframe image is required before generating a render', 422);
 
   const fields = template.fields as RenderTemplateFields;
-  if (!fields?.shopType?.trim()) return err('Template is missing required field: shopType');
-  if (!fields?.lightingPreset)   return err('Template is missing required field: lightingPreset');
-  if (!fields?.designStyle)      return err('Template is missing required field: designStyle');
+  if (!fields?.lightingPreset) return err('Template is missing required field: lightingPreset');
+
+  // ── Daily render limit ────────────────────────────────────────────────────
+  const DAILY_LIMIT = 2;
+  const todayStart = new Date();
+  todayStart.setUTCHours(0, 0, 0, 0);
+
+  const [{ value: usedToday }] = await db
+    .select({ value: count() })
+    .from(generationJobs)
+    .where(
+      and(
+        eq(generationJobs.userId, authUser.userId),
+        gte(generationJobs.createdAt, todayStart),
+        ne(generationJobs.status, 'failed'),
+      ),
+    );
+
+  if (usedToday >= DAILY_LIMIT) {
+    return err(`Daily render limit reached (${DAILY_LIMIT} per day). Resets at midnight UTC.`, 429);
+  }
 
   const startTime = Date.now();
 
+  // Load linked standalone style profile if set on the template.
+  // It takes priority over the embedded styleProfile in fields (JSONB).
+  let linkedStyleProfile: typeof styleProfiles.$inferSelect | null = null;
+  if (template.styleProfileId) {
+    linkedStyleProfile = await db.query.styleProfiles.findFirst({
+      where: eq(styleProfiles.id, template.styleProfileId),
+    }) ?? null;
+  }
+
+  // Seed priority: linked profile → embedded styleProfile → body.seed → fields.seed → null
+  const profileSeed = linkedStyleProfile?.seed ?? fields.styleProfile?.seed;
   const seed: number | null =
-    'seed' in body ? (typeof body.seed === 'number' ? body.seed : null)
+    profileSeed != null ? profileSeed
+    : 'seed' in body ? (typeof body.seed === 'number' ? body.seed : null)
     : typeof fields.seed === 'number' ? fields.seed
     : null;
 
@@ -105,8 +135,8 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       console.info(`[generate/${jobId}] Reusing pre-compiled prompt from /compile — skipping orchestration`);
       orchestration = {
         finalPrompt:    body.previewData.compiledPrompt,
-        assembledPrompt: body.previewData.assembledPrompt,
-        negativePrompt: body.previewData.negativePrompt,
+        assembledPrompt: body.previewData.assembledPrompt ?? '',
+        negativePrompt: body.previewData.negativePrompt ?? undefined,
         aspectRatio:    body.previewData.aspectRatio,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         renderPlan:     body.previewData.renderPlan as any,
@@ -133,6 +163,14 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     }
 
     // ── Step 2: Generate image via Gemini 2.5 Flash ───────────────────────────
+    // Linked standalone style profile takes priority over embedded styleProfile in fields.
+    // The profile's raw_prompt_fragment is prepended for consistent style output.
+    const profileFragment =
+      linkedStyleProfile?.rawPromptFragment ?? fields.styleProfile?.raw_prompt_fragment;
+    const imagePrompt = profileFragment
+      ? `${profileFragment} ${orchestration.finalPrompt}`
+      : orchestration.finalPrompt;
+
     const renderPlan        = orchestration.renderPlan;
     const renderPlanVersion = renderPlan.version as string | undefined;
     const materialMapping   = renderPlan.materials;
@@ -141,7 +179,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       .update(generationJobs)
       .set({
         status:         'generating',
-        compiledPrompt: orchestration.finalPrompt,
+        compiledPrompt: imagePrompt,
         negativePrompt: orchestration.negativePrompt,
         updatedAt:      new Date(),
       })
@@ -156,7 +194,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       durationMs: imagenDurationMs,
       conditioned,
     } = await generateImageWithGemini(
-      orchestration.finalPrompt,
+      imagePrompt,
       {
         wireframeUrl: wireframeForGen,
         aspectRatio:  orchestration.aspectRatio,
