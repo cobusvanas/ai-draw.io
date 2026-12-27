@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CompileResult } from '../../../services/profileService';
 
 interface PromptPreviewPanelProps {
@@ -6,6 +7,7 @@ interface PromptPreviewPanelProps {
   generateStep: string;
   onConfirm: () => void;
   onEdit: () => void;
+  onAmend: (amendment: string) => void;
 }
 
 export function PromptPreviewPanel({
@@ -14,7 +16,18 @@ export function PromptPreviewPanel({
   generateStep,
   onConfirm,
   onEdit,
+  onAmend,
 }: PromptPreviewPanelProps) {
+  const [amendOpen, setAmendOpen] = useState(false);
+  const [amendText, setAmendText] = useState('');
+
+  const handleApplyAmend = () => {
+    if (!amendText.trim()) return;
+    onAmend(amendText.trim());
+    setAmendText('');
+    setAmendOpen(false);
+  };
+
   return (
     <div className="space-y-4">
       {/* Header */}
@@ -84,8 +97,46 @@ export function PromptPreviewPanel({
         </div>
       )}
 
+      {/* Amendment panel */}
+      {amendOpen && (
+        <div className="rounded-xl bg-gray-800/40 border border-indigo-800/40 p-3 space-y-3">
+          <div>
+            <p className="text-[10px] font-semibold text-indigo-400/80 uppercase tracking-wider mb-0.5">
+              Amend prompt
+            </p>
+            <p className="text-[11px] text-gray-600">
+              Describe what to add or change — your note will be appended to the generated prompt.
+            </p>
+          </div>
+          <textarea
+            value={amendText}
+            onChange={(e) => setAmendText(e.target.value)}
+            placeholder="e.g. Add warm pendant lights above the counter, replace floor with herringbone parquet"
+            rows={3}
+            className="w-full bg-gray-900/80 border border-gray-700 rounded-lg px-3 py-2 text-xs text-gray-200 placeholder-gray-600 resize-none focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/20"
+          />
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => { setAmendOpen(false); setAmendText(''); }}
+              className="flex-1 py-2 text-xs font-medium text-gray-500 rounded-lg border border-gray-700 hover:text-gray-300 hover:border-gray-600 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleApplyAmend}
+              disabled={!amendText.trim()}
+              className="flex-[2] py-2 bg-gray-700 text-white text-xs font-semibold rounded-lg hover:bg-gray-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Apply amendment
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Actions */}
-      <div className="flex gap-2.5 pt-1">
+      <div className="flex gap-2 pt-1">
         <button
           type="button"
           onClick={onEdit}
@@ -94,6 +145,19 @@ export function PromptPreviewPanel({
         >
           Edit
         </button>
+        {!amendOpen && (
+          <button
+            type="button"
+            onClick={() => setAmendOpen(true)}
+            disabled={generating}
+            className="flex-1 py-2.5 text-sm font-medium text-gray-400 rounded-xl border border-gray-700 hover:border-indigo-700/60 hover:text-indigo-300 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-1.5"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+            </svg>
+            Amend
+          </button>
+        )}
         <button
           type="button"
           onClick={onConfirm}

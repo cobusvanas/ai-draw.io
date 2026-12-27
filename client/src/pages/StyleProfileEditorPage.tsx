@@ -232,15 +232,20 @@ export function StyleProfileEditorPage() {
               <div className="grid grid-cols-3 gap-2">
                 {moodboardUrls.map((url, idx) => (
                   <div key={idx} className="relative rounded-xl overflow-hidden border border-white/[0.07] group aspect-square">
-                    <img src={url} alt={`Mood board ${idx + 1}`} className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-colors" />
+                    <img src={url} alt={`Mood board ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-colors duration-200" />
                     <button
                       type="button"
                       onClick={() => removeImage(idx)}
-                      className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-black/60 text-gray-300 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs hover:bg-red-500/80 hover:text-white"
+                      className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200"
                       aria-label="Remove image"
                     >
-                      ×
+                      <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600/90 text-white text-[11px] font-medium shadow-lg backdrop-blur-sm">
+                        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                        Remove
+                      </span>
                     </button>
                   </div>
                 ))}

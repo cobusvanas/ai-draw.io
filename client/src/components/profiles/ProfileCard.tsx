@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ProfileSummary } from '../../services/profileService';
 
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function ProfileCard({ profile, lastImageUrl, onDelete, onGenerate, generating }: Props) {
+  const [imgError, setImgError] = useState(false);
   const updated = new Date(profile.updatedAt).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -20,12 +22,13 @@ export function ProfileCard({ profile, lastImageUrl, onDelete, onGenerate, gener
     <div className="group flex flex-col rounded-2xl border border-white/[0.07] bg-gray-900/60 overflow-hidden hover:border-white/[0.12] hover:bg-gray-900/80 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-xl hover:shadow-black/30">
       {/* Render preview or placeholder */}
       <div className="h-40 bg-gradient-to-br from-gray-800/80 to-gray-900/80 flex items-center justify-center relative overflow-hidden">
-        {lastImageUrl ? (
+        {lastImageUrl && !imgError ? (
           <>
             <img
               src={lastImageUrl}
               alt={`Last render for ${profile.name}`}
               className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+              onError={() => setImgError(true)}
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
           </>

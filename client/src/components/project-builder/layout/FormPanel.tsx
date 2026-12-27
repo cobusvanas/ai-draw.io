@@ -19,7 +19,7 @@ export function FormPanel({
   onSave,
 }: FormPanelProps) {
   return (
-    <div className="flex flex-col h-full">
+    <div>
       {/* Header */}
       <div className="flex items-center justify-between px-6 py-3 border-b border-gray-800 bg-gray-950/80 backdrop-blur-sm sticky top-0 z-10">
         <button
@@ -45,10 +45,8 @@ export function FormPanel({
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="p-6 max-w-2xl mx-auto space-y-5 pb-16">
-          {children}
-        </div>
+      <div className="p-6 max-w-3xl mx-auto space-y-5 pb-8">
+        {children}
       </div>
     </div>
   );

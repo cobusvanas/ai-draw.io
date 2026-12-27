@@ -210,10 +210,6 @@ export function ProjectBuilderPage({
         />
       </SectionWrapper>
 
-      {/* 7. Render Controls */}
-      <SectionWrapper label="Render Controls" collapsible defaultOpen={false}>
-        <RenderControlsSection fields={state.fields} onChange={handleFieldChange} />
-      </SectionWrapper>
     </>
   );
 

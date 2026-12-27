@@ -57,3 +57,13 @@ client/.vite/
 .cache/
 *.tmp
 *.bak
+
+venv/
+.venv/
+__pycache__/
+.env.local
+.env.production
+credentials.json
+token.pickle
+client_secret*.json
+*.ppk
