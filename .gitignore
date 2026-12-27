@@ -67,3 +67,7 @@ credentials.json
 token.pickle
 client_secret*.json
 *.ppk
+
+!.env.*.example
+!.env.sample
+!.env.template
